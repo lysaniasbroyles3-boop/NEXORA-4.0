@@ -1,0 +1,440 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080710">
+  <title>NEXORA 4.0 | Smarter Solutions</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- CINEMATIC INTRO -->
+  <section id="cinematic">
+    <div class="cinematic-sky"></div>
+    <div class="cinematic-sun"></div>
+    <div class="cinematic-cloud cloud-one"></div>
+    <div class="cinematic-cloud cloud-two"></div>
+    <div class="cinematic-mountain mountain-one"></div>
+    <div class="cinematic-mountain mountain-two"></div>
+    <div class="cinematic-ground"></div>
+    <div class="intro-center">
+      <span>THE FUTURE OF BUSINESS</span>
+      <h1>NEXORA</h1>
+      <p>SMARTER SOLUTIONS</p>
+      <div class="intro-line"></div>
+    </div>
+    <button id="skipIntro">SKIP INTRO ↗</button>
+    <div class="intro-loading">INITIALIZING NEXORA 4.0</div>
+  </section>
+
+  <!-- LOGIN -->
+  <section id="loginScreen" class="screen hidden">
+    <div class="login-background"></div>
+    <div class="login-card">
+      <div class="login-logo">N</div>
+      <div class="eyebrow">NEXORA TECHNOLOGIES</div>
+      <h1>Welcome back.</h1>
+      <p class="muted">Your business. Your future. One platform.</p>
+
+      <form id="loginForm">
+        <label for="loginEmail">EMAIL ADDRESS</label>
+        <input id="loginEmail" type="email" placeholder="you@example.com" required>
+
+        <label for="loginPassword">PASSWORD</label>
+        <input id="loginPassword" type="password" placeholder="Enter your password" required>
+
+        <label class="remember-row">
+          <input type="checkbox" id="rememberMe">
+          Remember this email
+        </label>
+
+        <button class="primary-button full-button" type="submit">
+          ENTER NEXORA ↗
+        </button>
+      </form>
+
+      <p id="loginError" class="message"></p>
+      <p class="login-footer">NEXORA 4.0 · SMARTER SOLUTIONS</p>
+      <p class="login-note">Local demo access. Do not enter a real password.</p>
+    </div>
+  </section>
+
+  <!-- APPLICATION -->
+  <section id="application" class="screen hidden">
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-symbol">N</div>
+        <div>
+          <strong>NEXORA</strong>
+          <small>SMARTER SOLUTIONS</small>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span class="online"><i></i> SYSTEM ONLINE</span>
+        <button id="logoutButton" class="logout-button">LOG OUT ↗</button>
+      </div>
+    </header>
+
+    <div class="app-layout">
+
+      <aside class="sidebar">
+        <div class="sidebar-heading">MAIN MENU</div>
+
+        <button class="nav-button active" data-page="dashboard">◈ Dashboard</button>
+        <button class="nav-button" data-page="inventory">▦ Inventory</button>
+        <button class="nav-button" data-page="sales">↗ Sales</button>
+        <button class="nav-button" data-page="history">◷ Sales History</button>
+        <button class="nav-button" data-page="docs">▤ Nexora Docs</button>
+        <button class="nav-button" data-page="settings">⚙ Settings</button>
+
+        <div class="sidebar-bottom">
+          <div class="version">NEXORA VERSION 4.0</div>
+          <div class="version-status">● ALL SYSTEMS OPERATIONAL</div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+
+        <!-- DASHBOARD -->
+        <section class="page active" id="dashboard">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">YOUR BUSINESS AT A GLANCE</div>
+              <h1>Dashboard<span class="purple">.</span></h1>
+              <p>Welcome to your Nexora workspace.</p>
+            </div>
+            <div id="currentDate" class="date-display"></div>
+          </div>
+
+          <div class="stats-grid">
+            <article class="stat-card">
+              <div class="stat-top">TOTAL REVENUE</div>
+              <h2 id="totalRevenue">$0.00</h2>
+              <p>All recorded sales</p>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-top">TOTAL ORDERS</div>
+              <h2 id="totalOrders">0</h2>
+              <p>Recorded transactions</p>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-top">PRODUCTS</div>
+              <h2 id="totalProducts">0</h2>
+              <p>Unique inventory items</p>
+            </article>
+
+            <article class="stat-card warning-card">
+              <div class="stat-top">LOW STOCK</div>
+              <h2 id="lowStockCount">0</h2>
+              <p>Products with 5 or fewer units</p>
+            </article>
+          </div>
+
+          <div class="dashboard-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Revenue Overview</h2>
+                  <p>Your last seven days of sales</p>
+                </div>
+              </div>
+              <div id="revenueChart" class="chart"></div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Inventory Status</h2>
+                  <p>Current stock overview</p>
+                </div>
+              </div>
+              <div id="inventorySummary"></div>
+            </article>
+          </div>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Recent Activity</h2>
+                <p>Your latest business transactions</p>
+              </div>
+              <button class="text-button" data-page="history">VIEW ALL ↗</button>
+            </div>
+            <div id="recentActivity"></div>
+          </article>
+        </section>
+
+        <!-- INVENTORY -->
+        <section class="page" id="inventory">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">BUSINESS MANAGEMENT</div>
+              <h1>Inventory<span class="purple">.</span></h1>
+              <p>Control and organize your products.</p>
+            </div>
+          </div>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <h2 id="productFormTitle">Add New Product</h2>
+                <p>Create a new inventory item.</p>
+              </div>
+            </div>
+
+            <form id="productForm" class="product-form">
+              <input type="hidden" id="editingProductId">
+
+              <div>
+                <label for="productName">PRODUCT NAME</label>
+                <input id="productName" placeholder="Product name" required maxlength="80">
+              </div>
+
+              <div>
+                <label for="productPrice">PRICE ($)</label>
+                <input id="productPrice" type="number" min="0.01" step="0.01" required>
+              </div>
+
+              <div>
+                <label for="productStock">QUANTITY</label>
+                <input id="productStock" type="number" min="0" step="1" required>
+              </div>
+
+              <button class="primary-button" type="submit" id="saveProductButton">ADD PRODUCT +</button>
+              <button class="secondary-button hidden" type="button" id="cancelEdit">CANCEL</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <h2>Product Catalog</h2>
+              <span class="count-label" id="inventoryCount">0 PRODUCTS</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>PRODUCT</th>
+                    <th>PRICE</th>
+                    <th>STOCK</th>
+                    <th>STATUS</th>
+                    <th>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody id="productTable"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- SALES -->
+        <section class="page" id="sales">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">TRANSACTION CENTER</div>
+              <h1>Sales<span class="purple">.</span></h1>
+              <p>Record a new business transaction.</p>
+            </div>
+          </div>
+
+          <article class="panel sale-panel">
+            <h2>New Sale</h2>
+
+            <form id="saleForm">
+              <label for="saleProduct">SELECT PRODUCT</label>
+              <select id="saleProduct" required>
+                <option value="">Choose a product...</option>
+              </select>
+
+              <label for="saleQuantity">QUANTITY</label>
+              <input id="saleQuantity" type="number" min="1" value="1" required>
+
+              <div class="sale-total">
+                <span>TRANSACTION TOTAL</span>
+                <strong id="saleTotal">$0.00</strong>
+              </div>
+
+              <button class="primary-button full-button" type="submit">
+                COMPLETE TRANSACTION ↗
+              </button>
+            </form>
+
+            <p id="saleMessage" class="message"></p>
+          </article>
+        </section>
+
+        <!-- SALES HISTORY -->
+        <section class="page" id="history">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">BUSINESS RECORDS</div>
+              <h1>Sales History<span class="purple">.</span></h1>
+              <p>Review your transactions.</p>
+            </div>
+          </div>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <h2>Transaction Records</h2>
+              <span class="count-label" id="historyCount">0 TRANSACTIONS</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>PRODUCT</th>
+                    <th>QUANTITY</th>
+                    <th>TOTAL</th>
+                    <th>DATE</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTable"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- NEXORA DOCS -->
+        <section class="page" id="docs">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">PROFESSIONAL WRITING SUITE</div>
+              <h1>Nexora Docs<span class="purple">.</span></h1>
+              <p>Create, edit, improve, and organize your documents.</p>
+            </div>
+          </div>
+
+          <div class="docs-layout">
+
+            <div class="docs-main panel">
+              <div class="docs-toolbar">
+                <button data-command="bold"><b>B</b></button>
+                <button data-command="italic"><i>I</i></button>
+                <button data-command="underline"><u>U</u></button>
+                <button data-command="insertUnorderedList">• List</button>
+                <button data-command="insertOrderedList">1. List</button>
+                <button id="clearFormat">Clear format</button>
+              </div>
+
+              <input id="documentTitle" class="document-title" value="Untitled Document" maxlength="100">
+
+              <div
+                id="documentEditor"
+                class="document-editor"
+                contenteditable="true"
+                spellcheck="true"
+                role="textbox"
+                aria-multiline="true"
+                data-placeholder="Start writing your document here..."
+              ></div>
+
+              <div class="docs-footer">
+                <span id="wordCount">0 words</span>
+                <span id="characterCount">0 characters</span>
+                <span id="saveStatus">Ready</span>
+              </div>
+
+              <div class="docs-actions">
+                <button id="newDocument" class="secondary-button">NEW DOCUMENT</button>
+                <button id="saveDocument" class="primary-button">SAVE DOCUMENT</button>
+                <button id="exportDocument" class="secondary-button">EXPORT .TXT</button>
+                <button id="printDocument" class="secondary-button">PRINT / PDF</button>
+              </div>
+
+              <div class="saved-documents">
+                <h3>YOUR DOCUMENTS</h3>
+                <div id="documentList"></div>
+              </div>
+            </div>
+
+            <aside class="writing-panel panel">
+              <div class="eyebrow">WRITING ASSISTANT</div>
+              <h2>Writing Review</h2>
+              <p class="muted">Built-in spelling checks and writing suggestions.</p>
+
+              <div class="review-status" id="reviewStatus">
+                Ready to review
+              </div>
+
+              <button id="reviewWriting" class="primary-button full-button">
+                REVIEW DOCUMENT
+              </button>
+
+              <div class="suggestion-section">
+                <h3>Corrections</h3>
+                <div id="correctionList" class="suggestion-list">
+                  Your corrections will appear here.
+                </div>
+              </div>
+
+              <div class="suggestion-section">
+                <h3>Writing Recommendations</h3>
+                <div id="recommendationList" class="suggestion-list">
+                  Suggestions will appear here.
+                </div>
+              </div>
+
+              <div class="writing-note">
+                Browser spellcheck is also enabled. Review suggestions before applying them.
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="page" id="settings">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">WORKSPACE CONFIGURATION</div>
+              <h1>Settings<span class="purple">.</span></h1>
+              <p>Manage your Nexora workspace.</p>
+            </div>
+          </div>
+
+          <article class="panel">
+            <h2>Workspace Information</h2>
+            <p class="muted">NEXORA 4.0 · SMARTER SOLUTIONS</p>
+            <div class="summary-row">
+              <span>Application version</span><strong>4.0</strong>
+            </div>
+            <div class="summary-row">
+              <span>Writing tools</span><strong>Enabled</strong>
+            </div>
+            <div class="summary-row">
+              <span>AI integration</span><strong>Not installed</strong>
+            </div>
+            <div class="summary-row">
+              <span>Business storage</span><strong>Browser local storage</strong>
+            </div>
+          </article>
+
+          <article class="panel">
+            <h2>Data Management</h2>
+            <p class="muted">Export a backup of your business information.</p>
+            <button id="exportBusiness" class="primary-button">EXPORT BUSINESS BACKUP</button>
+          </article>
+        </section>
+
+        <footer class="app-footer">
+          NEXORA 4.0 · SMARTER SOLUTIONS
+          <span class="footer-right">BUILT FOR WHAT'S NEXT.</span>
+        </footer>
+      </main>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
