@@ -3,15 +3,17 @@
 
 /* ==========================================
    NEXORA 4.0
-   MAIN APPLICATION + DREAMY SYNTH MUSIC
+   BUSINESS APP + DREAMY SYNTH MUSIC
 ========================================== */
 
 const STORAGE_KEY = "nexora_business_data";
 const DOCS_KEY = "nexora_docs_v1";
 const SETTINGS_KEY = "nexora_settings_v1";
 
+const $ = id => document.getElementById(id);
+
 /* ==========================================
-   DATA
+   DATA STORAGE
 ========================================== */
 
 function loadData(key, fallback) {
@@ -42,12 +44,6 @@ let documents = loadData(DOCS_KEY, {
 
 let currentPage = "dashboard";
 
-/* ==========================================
-   ELEMENTS
-========================================== */
-
-const $ = id => document.getElementById(id);
-
 function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
@@ -68,6 +64,7 @@ let toastTimer;
 
 function toast(message) {
   const element = $("toast");
+  if (!element) return;
 
   element.textContent = message;
   element.classList.add("show");
@@ -87,10 +84,321 @@ function money(value) {
 }
 
 /* ==========================================
+   HTML SAFETY
+========================================== */
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
+
+/* ==========================================
+   DOWNLOAD HELPER
+========================================== */
+
+function downloadFile(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ==========================================
+   MUSIC ENGINE
+   ORIGINAL DREAMY SYNTH MUSIC
+========================================== */
+
+let audioContext = null;
+let masterGain = null;
+
+let musicStarted = false;
+let musicMuted = false;
+let musicVolume = 0.35;
+let musicTimer = null;
+let musicGeneration = 0;
+
+const chords = [
+  [130.81, 164.81, 196.00, 246.94],
+  [110.00, 146.83, 174.61, 220.00],
+  [123.47, 155.56, 185.00, 233.08],
+  [98.00, 130.81, 164.81, 196.00]
+];
+
+let chordIndex = 0;
+
+function initializeMusic() {
+  if (audioContext) return true;
+
+  const AudioClass =
+    window.AudioContext || window.webkitAudioContext;
+
+  if (!AudioClass) {
+    const button = $("music-toggle");
+    if (button) button.textContent = "♪ AUDIO UNAVAILABLE";
+    return false;
+  }
+
+  audioContext = new AudioClass();
+
+  masterGain = audioContext.createGain();
+  masterGain.gain.value = 0;
+
+  masterGain.connect(audioContext.destination);
+
+  return true;
+}
+
+function createDreamyPad(frequency, duration = 7) {
+  const now = audioContext.currentTime;
+
+  const oscillator = audioContext.createOscillator();
+  const second = audioContext.createOscillator();
+
+  const filter = audioContext.createBiquadFilter();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  second.type = "triangle";
+
+  oscillator.frequency.value = frequency;
+  second.frequency.value = frequency * 1.003;
+
+  filter.type = "lowpass";
+  filter.frequency.value = 700;
+
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.075, now + 2);
+  gain.gain.setValueAtTime(0.075, now + duration - 1.5);
+  gain.gain.linearRampToValueAtTime(0, now + duration);
+
+  oscillator.connect(filter);
+  second.connect(filter);
+
+  filter.connect(gain);
+  gain.connect(masterGain);
+
+  oscillator.start(now);
+  second.start(now);
+
+  oscillator.stop(now + duration);
+  second.stop(now + duration);
+}
+
+function createDreamyBell(frequency) {
+  const now = audioContext.currentTime;
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.value = frequency;
+
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.035, now + 0.06);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 3);
+
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+
+  oscillator.start(now);
+  oscillator.stop(now + 3.1);
+}
+
+function createDreamyBass(frequency) {
+  const now = audioContext.currentTime;
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.value = frequency / 2;
+
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.045, now + 0.7);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 4);
+
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+
+  oscillator.start(now);
+  oscillator.stop(now + 4.1);
+}
+
+function playDreamyChord(generation) {
+  if (
+    !audioContext ||
+    audioContext.state !== "running" ||
+    !musicStarted ||
+    generation !== musicGeneration
+  ) {
+    return;
+  }
+
+  const chord = chords[chordIndex];
+
+  chord.forEach((frequency, index) => {
+    createDreamyPad(frequency, 7);
+
+    if (index === 0 || index === 2) {
+      createDreamyBell(frequency * 4);
+    }
+  });
+
+  createDreamyBass(chord[0]);
+
+  chordIndex = (chordIndex + 1) % chords.length;
+
+  musicTimer = setTimeout(() => {
+    playDreamyChord(generation);
+  }, 5500);
+}
+
+async function startOpeningMusic() {
+  if (!initializeMusic()) return;
+
+  if (musicStarted) {
+    if (audioContext.state === "suspended") {
+      try {
+        await audioContext.resume();
+      } catch {
+        return;
+      }
+    }
+
+    return;
+  }
+
+  try {
+    if (audioContext.state === "suspended") {
+      await audioContext.resume();
+    }
+
+    if (audioContext.state !== "running") return;
+
+    musicStarted = true;
+    musicGeneration++;
+
+    const now = audioContext.currentTime;
+
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(0, now);
+
+    masterGain.gain.linearRampToValueAtTime(
+      musicMuted ? 0 : musicVolume,
+      now + 4
+    );
+
+    updateMusicButton();
+
+    playDreamyChord(musicGeneration);
+
+  } catch (error) {
+    musicStarted = false;
+  }
+}
+
+function stopOpeningMusic() {
+  if (!audioContext || !masterGain) return;
+
+  musicGeneration++;
+  clearTimeout(musicTimer);
+
+  const now = audioContext.currentTime;
+
+  masterGain.gain.cancelScheduledValues(now);
+
+  masterGain.gain.setTargetAtTime(
+    0,
+    now,
+    0.8
+  );
+
+  musicStarted = false;
+  updateMusicButton();
+}
+
+function updateMusicVolume() {
+  if (!audioContext || !masterGain) return;
+
+  const now = audioContext.currentTime;
+
+  masterGain.gain.cancelScheduledValues(now);
+
+  masterGain.gain.setTargetAtTime(
+    musicMuted || !musicStarted ? 0 : musicVolume,
+    now,
+    0.15
+  );
+}
+
+function updateMusicButton() {
+  const button = $("music-toggle");
+  if (!button) return;
+
+  button.textContent =
+    musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
+}
+
+/* ==========================================
+   MUSIC CONTROLS
+========================================== */
+
+if ($("music-volume")) {
+  $("music-volume").addEventListener("input", event => {
+    musicVolume = Number(event.target.value) / 100;
+    updateMusicVolume();
+  });
+}
+
+if ($("music-toggle")) {
+  $("music-toggle").addEventListener("click", async () => {
+    musicMuted = !musicMuted;
+
+    if (!musicMuted && !musicStarted) {
+      await startOpeningMusic();
+    }
+
+    updateMusicVolume();
+    updateMusicButton();
+  });
+}
+
+if ($("settings-mute")) {
+  $("settings-mute").addEventListener("click", async () => {
+    musicMuted = !musicMuted;
+
+    if (!musicMuted && !musicStarted) {
+      await startOpeningMusic();
+    }
+
+    updateMusicVolume();
+    updateMusicButton();
+
+    toast(musicMuted ? "Music muted." : "Music enabled.");
+  });
+}
+
+/* ==========================================
    CINEMATIC INTRO
 ========================================== */
 
-function showLogin() {
+async function showLogin() {
+  // The click also unlocks audio in Chrome.
+  await startOpeningMusic();
+
   $("cinematic").classList.add("hidden");
   $("login-screen").classList.remove("hidden");
 }
@@ -102,7 +410,8 @@ $("skip-intro").addEventListener("click", showLogin);
    LOGIN
 ========================================== */
 
-const rememberedEmail = localStorage.getItem("nexora_remembered_email");
+const rememberedEmail =
+  localStorage.getItem("nexora_remembered_email");
 
 if (rememberedEmail) {
   $("login-email").value = rememberedEmail;
@@ -145,7 +454,7 @@ $("logout-button").addEventListener("click", () => {
 ========================================== */
 
 function showPage(page) {
-  if (!$ (page)) return;
+  if (!$(page)) return;
 
   currentPage = page;
 
@@ -237,8 +546,13 @@ $("product-form").addEventListener("submit", event => {
   const price = Number($("product-price").value);
   const stock = Number($("product-stock").value);
 
-  if (!name || !Number.isFinite(price) || price < 0 ||
-      !Number.isInteger(stock) || stock < 0) {
+  if (
+    !name ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    !Number.isInteger(stock) ||
+    stock < 0
+  ) {
     toast("Please enter valid product information.");
     return;
   }
@@ -251,7 +565,6 @@ $("product-form").addEventListener("submit", event => {
   });
 
   saveData();
-
   event.target.reset();
 
   renderInventory();
@@ -297,7 +610,6 @@ function renderInventory() {
       );
 
       if (!product) return;
-
       if (!confirm(`Delete ${product.name}?`)) return;
 
       data.products = data.products.filter(
@@ -307,6 +619,7 @@ function renderInventory() {
       saveData();
       renderInventory();
       renderDashboard();
+
       toast("Product deleted.");
     });
   });
@@ -330,16 +643,16 @@ function renderSaleOptions() {
 
 function updateSaleTotal() {
   const id = Number($("sale-product").value);
-
   const quantity = Number($("sale-quantity").value);
 
   const product = data.products.find(
     item => item.id === id
   );
 
-  $("sale-total").textContent = product && quantity > 0
-    ? money(product.price * quantity)
-    : money(0);
+  $("sale-total").textContent =
+    product && quantity > 0
+      ? money(product.price * quantity)
+      : money(0);
 }
 
 $("sale-product").addEventListener("change", updateSaleTotal);
@@ -355,8 +668,12 @@ $("sale-form").addEventListener("submit", event => {
     item => item.id === id
   );
 
-  if (!product || !Number.isInteger(quantity) ||
-      quantity < 1 || quantity > product.stock) {
+  if (
+    !product ||
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    quantity > product.stock
+  ) {
     toast("Please check the selected product and quantity.");
     return;
   }
@@ -424,7 +741,6 @@ $("export-sales").addEventListener("click", () => {
   ).join("\n");
 
   downloadFile("nexora-sales.csv", csv, "text/csv");
-
   toast("Sales CSV exported.");
 });
 
@@ -479,7 +795,6 @@ $("save-doc").addEventListener("click", () => {
   saveDocuments();
 
   $("save-status").textContent = "All changes saved";
-
   toast("Document saved.");
 });
 
@@ -504,9 +819,7 @@ $("new-doc").addEventListener("click", () => {
 
 $("download-doc").addEventListener("click", () => {
   const title = documents.title.trim() || "NEXORA Document";
-
-  const content =
-    title + "\n\n" + documents.content;
+  const content = title + "\n\n" + documents.content;
 
   downloadFile(
     title.replace(/[^a-z0-9]/gi, "_") + ".txt",
@@ -585,14 +898,10 @@ $("fix-text").addEventListener("click", () => {
 ========================================== */
 
 $("check-spelling").addEventListener("click", () => {
-  const content = $("doc-content");
+  $("doc-content").focus();
 
-  content.focus();
-
-  if (typeof content.checkValidity === "function") {
-    $("recommendations").textContent =
-      "Use your browser's built-in spelling suggestions. Words flagged by the spellchecker can usually be right-clicked to see corrections.";
-  }
+  $("recommendations").textContent =
+    "Use your browser's built-in spelling suggestions. Words flagged by the spellchecker can usually be right-clicked to see corrections.";
 
   toast("Browser spelling suggestions are enabled.");
 });
@@ -603,7 +912,6 @@ $("check-spelling").addEventListener("click", () => {
 
 $("get-recommendations").addEventListener("click", () => {
   const text = $("doc-content").value.trim();
-
   const suggestions = [];
 
   if (!text) {
@@ -672,7 +980,8 @@ function renderSettings() {
 }
 
 $("save-workspace").addEventListener("click", () => {
-  settings.workspace = $("workspace-input").value.trim() || "My Business";
+  settings.workspace =
+    $("workspace-input").value.trim() || "My Business";
 
   saveSettings();
 
@@ -694,296 +1003,7 @@ $("export-data").addEventListener("click", () => {
 });
 
 /* ==========================================
-   DOWNLOAD HELPER
-========================================== */
-
-function downloadFile(filename, content, type) {
-  const blob = new Blob([content], { type });
-
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  URL.revokeObjectURL(url);
-}
-
-/* ==========================================
-   HTML SAFETY
-========================================== */
-
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[character]);
-}
-
-/* ==========================================
-   NEXORA 4.0 MUSIC ENGINE
-   ORIGINAL DREAMY FUTURISTIC SYNTH
-========================================== */
-
-let audioContext = null;
-let masterGain = null;
-let musicStarted = false;
-let musicMuted = false;
-let musicVolume = 0.35;
-let musicTimer = null;
-
-const chords = [
-  [130.81, 164.81, 196.00, 246.94],
-  [110.00, 146.83, 174.61, 220.00],
-  [123.47, 155.56, 185.00, 233.08],
-  [98.00, 130.81, 164.81, 196.00]
-];
-
-let chordIndex = 0;
-
-function initializeMusic() {
-  if (audioContext) return true;
-
-  const AudioClass =
-    window.AudioContext || window.webkitAudioContext;
-
-  if (!AudioClass) {
-    $("music-toggle").textContent = "♪ AUDIO UNAVAILABLE";
-    return false;
-  }
-
-  audioContext = new AudioClass();
-
-  masterGain = audioContext.createGain();
-  masterGain.gain.value = 0;
-
-  masterGain.connect(audioContext.destination);
-
-  return true;
-}
-
-function createDreamyPad(frequency, duration = 7) {
-  const now = audioContext.currentTime;
-
-  const oscillator = audioContext.createOscillator();
-  const second = audioContext.createOscillator();
-
-  const filter = audioContext.createBiquadFilter();
-  const gain = audioContext.createGain();
-
-  oscillator.type = "sine";
-  second.type = "triangle";
-
-  oscillator.frequency.value = frequency;
-  second.frequency.value = frequency * 1.003;
-
-  filter.type = "lowpass";
-  filter.frequency.value = 700;
-
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(0.075, now + 2);
-  gain.gain.setValueAtTime(0.075, now + duration - 1.5);
-  gain.gain.linearRampToValueAtTime(0, now + duration);
-
-  oscillator.connect(filter);
-  second.connect(filter);
-
-  filter.connect(gain);
-  gain.connect(masterGain);
-
-  oscillator.start(now);
-  second.start(now);
-
-  oscillator.stop(now + duration);
-  second.stop(now + duration);
-}
-
-function createDreamyBell(frequency) {
-  const now = audioContext.currentTime;
-
-  const oscillator = audioContext.createOscillator();
-  const gain = audioContext.createGain();
-
-  oscillator.type = "sine";
-  oscillator.frequency.value = frequency;
-
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(0.035, now + 0.06);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 3);
-
-  oscillator.connect(gain);
-  gain.connect(masterGain);
-
-  oscillator.start(now);
-  oscillator.stop(now + 3.1);
-}
-
-function createDreamyBass(frequency) {
-  const now = audioContext.currentTime;
-
-  const oscillator = audioContext.createOscillator();
-  const gain = audioContext.createGain();
-
-  oscillator.type = "sine";
-  oscillator.frequency.value = frequency / 2;
-
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(0.045, now + 0.7);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 4);
-
-  oscillator.connect(gain);
-  gain.connect(masterGain);
-
-  oscillator.start(now);
-  oscillator.stop(now + 4.1);
-}
-
-function playDreamyChord() {
-  if (!audioContext || audioContext.state !== "running" ||
-      !musicStarted) return;
-
-  const chord = chords[chordIndex];
-
-  chord.forEach((frequency, index) => {
-    createDreamyPad(frequency, 7);
-
-    if (index === 0 || index === 2) {
-      createDreamyBell(frequency * 4);
-    }
-  });
-
-  createDreamyBass(chord[0]);
-
-  chordIndex = (chordIndex + 1) % chords.length;
-
-  musicTimer = setTimeout(playDreamyChord, 5500);
-}
-
-async function startOpeningMusic() {
-  if (musicStarted) return;
-
-  if (!initializeMusic()) return;
-
-  try {
-    if (audioContext.state === "suspended") {
-      await audioContext.resume();
-    }
-
-    musicStarted = true;
-
-    const now = audioContext.currentTime;
-
-    masterGain.gain.cancelScheduledValues(now);
-    masterGain.gain.setValueAtTime(masterGain.gain.value, now);
-
-    masterGain.gain.linearRampToValueAtTime(
-      musicMuted ? 0 : musicVolume,
-      now + 4
-    );
-
-    $("music-toggle").textContent =
-      musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
-
-    playDreamyChord();
-
-  } catch (error) {
-    musicStarted = false;
-  }
-}
-
-function stopOpeningMusic() {
-  if (!audioContext || !masterGain) return;
-
-  clearTimeout(musicTimer);
-
-  const now = audioContext.currentTime;
-
-  masterGain.gain.cancelScheduledValues(now);
-
-  masterGain.gain.setTargetAtTime(
-    0,
-    now,
-    0.8
-  );
-
-  musicStarted = false;
-
-  $("music-toggle").textContent = "♪ SOUND OFF";
-}
-
-function updateMusicVolume() {
-  if (!audioContext || !masterGain) return;
-
-  masterGain.gain.setTargetAtTime(
-    musicMuted ? 0 : musicVolume,
-    audioContext.currentTime,
-    0.15
-  );
-}
-
-$("music-volume").addEventListener("input", event => {
-  musicVolume = Number(event.target.value) / 100;
-  updateMusicVolume();
-});
-
-$("music-toggle").addEventListener("click", async () => {
-  musicMuted = !musicMuted;
-
-  if (!musicMuted && !musicStarted) {
-    await startOpeningMusic();
-  }
-
-  updateMusicVolume();
-
-  $("music-toggle").textContent =
-    musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
-});
-
-$("settings-mute").addEventListener("click", async () => {
-  musicMuted = !musicMuted;
-
-  if (!musicMuted && !musicStarted) {
-    await startOpeningMusic();
-  }
-
-  updateMusicVolume();
-
-  $("music-toggle").textContent =
-    musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
-
-  toast(musicMuted ? "Music muted." : "Music enabled.");
-});
-
-/* ==========================================
-   AUTOPLAY + BROWSER FALLBACK
-========================================== */
-
-// Attempt to start music as soon as this script loads.
-
-startOpeningMusic();
-
-// If Chrome blocks autoplay, wait for user interaction.
-
-function unlockMusic() {
-  if (!musicStarted && !musicMuted &&
-      $("cinematic") && !$("cinematic").classList.contains("hidden")) {
-    startOpeningMusic();
-  }
-}
-
-document.addEventListener("pointerdown", unlockMusic);
-document.addEventListener("keydown", unlockMusic);
-
-/* ==========================================
-   START APPLICATION
+   APPLICATION STARTUP
 ========================================== */
 
 function renderApp() {
@@ -994,5 +1014,8 @@ function renderApp() {
   renderSettings();
 }
 
+// Initialize the dashboard data without opening the app.
 renderApp();
+
+updateMusicButton();
 
