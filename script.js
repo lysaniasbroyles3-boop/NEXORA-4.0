@@ -2,496 +2,194 @@
 "use strict";
 
 /* ==========================================
-   NEXORA 4.0 — CORE SYSTEM
+   NEXORA 4.0
+   MAIN APPLICATION + DREAMY SYNTH MUSIC
 ========================================== */
 
 const STORAGE_KEY = "nexora_business_data";
-const DOCS_KEY = "nexora_documents_v1";
+const DOCS_KEY = "nexora_docs_v1";
+const SETTINGS_KEY = "nexora_settings_v1";
 
-const defaultData = {
+/* ==========================================
+   DATA
+========================================== */
+
+function loadData(key, fallback) {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+let data = loadData(STORAGE_KEY, {
   products: [],
   sales: []
-};
+});
 
-let data = loadData();
-let toastTimer;
-let currentDocumentId = null;
+if (!Array.isArray(data.products)) data.products = [];
+if (!Array.isArray(data.sales)) data.sales = [];
 
-function loadData() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return { products: [], sales: [] };
+let settings = loadData(SETTINGS_KEY, {
+  workspace: "My Business"
+});
 
-    const parsed = JSON.parse(saved);
+let documents = loadData(DOCS_KEY, {
+  title: "Untitled document",
+  content: ""
+});
 
-    return {
-      products: Array.isArray(parsed.products) ? parsed.products : [],
-      sales: Array.isArray(parsed.sales) ? parsed.sales : []
-    };
-  } catch (error) {
-    console.error(error);
-    return { products: [], sales: [] };
-  }
-}
+let currentPage = "dashboard";
+
+/* ==========================================
+   ELEMENTS
+========================================== */
+
+const $ = id => document.getElementById(id);
 
 function saveData() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch (error) {
-    showToast("Unable to save business data.");
-  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
-
-function loadDocuments() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(DOCS_KEY) || "[]");
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-
-let documents = loadDocuments();
 
 function saveDocuments() {
-  try {
-    localStorage.setItem(DOCS_KEY, JSON.stringify(documents));
-    document.getElementById("saveStatus").textContent = "Saved locally";
-    renderDocumentList();
-  } catch {
-    document.getElementById("saveStatus").textContent = "Save failed";
-    showToast("Document storage is full.");
-  }
+  localStorage.setItem(DOCS_KEY, JSON.stringify(documents));
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
 /* ==========================================
-   UTILITIES
+   NOTIFICATIONS
 ========================================== */
 
-function money(value) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD"
-  }).format(Number(value) || 0);
-}
+let toastTimer;
 
-function createId() {
-  return crypto.randomUUID
-    ? crypto.randomUUID()
-    : Date.now().toString(36) + Math.random().toString(36).slice(2);
-}
+function toast(message) {
+  const element = $("toast");
 
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
-}
-
-function showToast(message) {
-  const toast = document.getElementById("toast");
-
-  toast.textContent = message;
-  toast.classList.add("show");
+  element.textContent = message;
+  element.classList.add("show");
 
   clearTimeout(toastTimer);
 
   toastTimer = setTimeout(() => {
-    toast.classList.remove("show");
-  }, 2800);
+    element.classList.remove("show");
+  }, 2600);
 }
 
-function formatDate(date) {
-  return new Date(date).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit"
+function money(value) {
+  return Number(value).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD"
   });
-}
-
-function getProduct(id) {
-  return data.products.find(product => product.id === id);
 }
 
 /* ==========================================
    CINEMATIC INTRO
 ========================================== */
 
-const cinematic = document.getElementById("cinematic");
-const loginScreen = document.getElementById("loginScreen");
-const application = document.getElementById("application");
-
-let introFinished = false;
-
-function finishIntro() {
-  if (introFinished) return;
-
-  introFinished = true;
-  cinematic.classList.add("leaving");
-
-  setTimeout(() => {
-    cinematic.classList.add("hidden");
-    openLogin();
-  }, 1000);
+function showLogin() {
+  $("cinematic").classList.add("hidden");
+  $("login-screen").classList.remove("hidden");
 }
 
-document.getElementById("skipIntro")
-  .addEventListener("click", finishIntro);
-
-window.addEventListener("load", () => {
-  setTimeout(finishIntro, 6500);
-});
+$("enter-button").addEventListener("click", showLogin);
+$("skip-intro").addEventListener("click", showLogin);
 
 /* ==========================================
    LOGIN
 ========================================== */
 
-const loginForm = document.getElementById("loginForm");
-const loginEmail = document.getElementById("loginEmail");
-const loginPassword = document.getElementById("loginPassword");
-const rememberMe = document.getElementById("rememberMe");
+const rememberedEmail = localStorage.getItem("nexora_remembered_email");
 
-function openLogin() {
-  loginScreen.classList.remove("hidden");
-
-  const remembered = localStorage.getItem(
-    "nexora_remembered_email"
-  );
-
-  if (remembered) {
-    loginEmail.value = remembered;
-    rememberMe.checked = true;
-  }
+if (rememberedEmail) {
+  $("login-email").value = rememberedEmail;
+  $("remember-me").checked = true;
 }
 
-loginForm.addEventListener("submit", event => {
+$("login-form").addEventListener("submit", event => {
   event.preventDefault();
 
-  const email = loginEmail.value.trim();
-  const password = loginPassword.value;
+  const email = $("login-email").value.trim();
+  const password = $("login-password").value;
 
   if (!email || !password) return;
 
-  if (rememberMe.checked) {
+  if ($("remember-me").checked) {
     localStorage.setItem("nexora_remembered_email", email);
   } else {
     localStorage.removeItem("nexora_remembered_email");
   }
 
-  loginPassword.value = "";
+  $("profile-name").textContent = email.split("@")[0];
 
-  loginScreen.classList.add("hidden");
-  application.classList.remove("hidden");
+  $("login-screen").classList.add("hidden");
+  $("app").classList.remove("hidden");
 
-  renderAll();
-  renderDocumentList();
+  stopOpeningMusic();
 
-  showToast("Welcome to NEXORA 4.0!");
+  renderApp();
+  toast("Welcome to NEXORA 4.0");
 });
 
-document.getElementById("logoutButton")
-  .addEventListener("click", () => {
-    application.classList.add("hidden");
-    loginScreen.classList.remove("hidden");
-    loginPassword.value = "";
-  });
-
-/*
-  DEMO LOGIN ONLY.
-
-  This is not secure authentication.
-  Do not use it to protect real business data.
-*/
+$("logout-button").addEventListener("click", () => {
+  $("app").classList.add("hidden");
+  $("login-screen").classList.remove("hidden");
+  $("login-password").value = "";
+});
 
 /* ==========================================
-   NAVIGATION
+   PAGE NAVIGATION
 ========================================== */
 
-function showPage(pageId) {
-  document.querySelectorAll(".page").forEach(page => {
-    page.classList.toggle("active", page.id === pageId);
+function showPage(page) {
+  if (!$ (page)) return;
+
+  currentPage = page;
+
+  document.querySelectorAll(".page").forEach(section => {
+    section.classList.toggle("active", section.id === page);
   });
 
-  document.querySelectorAll(".nav-button").forEach(button => {
+  document.querySelectorAll(".nav-btn").forEach(button => {
     button.classList.toggle(
       "active",
-      button.dataset.page === pageId
+      button.dataset.page === page
     );
   });
 
-  if (pageId === "dashboard") renderDashboard();
-  if (pageId === "inventory") renderInventory();
-  if (pageId === "sales") renderSaleOptions();
-  if (pageId === "history") renderHistory();
-  if (pageId === "docs") {
-    updateWordCount();
-    renderDocumentList();
-  }
+  const titles = {
+    dashboard: "Dashboard",
+    inventory: "Inventory",
+    sales: "Sales",
+    history: "Sales History",
+    docs: "NEXORA Docs",
+    settings: "Settings"
+  };
+
+  $("page-title").textContent = titles[page] || "NEXORA";
+
+  if (page === "dashboard") renderDashboard();
+  if (page === "inventory") renderInventory();
+  if (page === "sales") renderSaleOptions();
+  if (page === "history") renderHistory();
+  if (page === "docs") renderDocuments();
+  if (page === "settings") renderSettings();
 }
 
-document.querySelectorAll("[data-page]").forEach(button => {
+document.querySelectorAll(".nav-btn").forEach(button => {
   button.addEventListener("click", () => {
     showPage(button.dataset.page);
   });
 });
 
-/* ==========================================
-   INVENTORY MANAGEMENT
-========================================== */
-
-const productForm = document.getElementById("productForm");
-
-productForm.addEventListener("submit", event => {
-  event.preventDefault();
-
-  const name = document.getElementById("productName").value.trim();
-  const price = Number(document.getElementById("productPrice").value);
-  const stock = Number(document.getElementById("productStock").value);
-
-  const editingId = document.getElementById("editingProductId").value;
-
-  if (!name || !Number.isFinite(price) || price <= 0 ||
-      !Number.isInteger(stock) || stock < 0) {
-    showToast("Enter valid product information.");
-    return;
-  }
-
-  if (editingId) {
-    const product = getProduct(editingId);
-
-    if (!product) return;
-
-    product.name = name;
-    product.price = price;
-    product.stock = stock;
-
-    showToast("Product updated!");
-  } else {
-    data.products.push({
-      id: createId(),
-      name,
-      price,
-      stock,
-      createdAt: new Date().toISOString()
-    });
-
-    showToast("Product added!");
-  }
-
-  saveData();
-  resetProductForm();
-  renderAll();
+document.querySelectorAll("[data-go]").forEach(button => {
+  button.addEventListener("click", () => {
+    showPage(button.dataset.go);
+  });
 });
-
-function editProduct(id) {
-  const product = getProduct(id);
-  if (!product) return;
-
-  document.getElementById("editingProductId").value = id;
-  document.getElementById("productName").value = product.name;
-  document.getElementById("productPrice").value = product.price;
-  document.getElementById("productStock").value = product.stock;
-
-  document.getElementById("productFormTitle").textContent = "Edit Product";
-  document.getElementById("saveProductButton").textContent = "SAVE CHANGES";
-  document.getElementById("cancelEdit").classList.remove("hidden");
-
-  productForm.scrollIntoView({ behavior: "smooth" });
-}
-
-function resetProductForm() {
-  productForm.reset();
-
-  document.getElementById("editingProductId").value = "";
-  document.getElementById("productFormTitle").textContent = "Add New Product";
-  document.getElementById("saveProductButton").textContent = "ADD PRODUCT +";
-  document.getElementById("cancelEdit").classList.add("hidden");
-}
-
-document.getElementById("cancelEdit")
-  .addEventListener("click", resetProductForm);
-
-function deleteProduct(id) {
-  const product = getProduct(id);
-  if (!product) return;
-
-  if (!confirm(`Delete "${product.name}" from inventory?`)) return;
-
-  data.products = data.products.filter(item => item.id !== id);
-
-  saveData();
-  renderAll();
-  showToast("Product deleted.");
-}
-
-function renderInventory() {
-  const table = document.getElementById("productTable");
-
-  document.getElementById("inventoryCount").textContent =
-    `${data.products.length} PRODUCTS`;
-
-  if (!data.products.length) {
-    table.innerHTML = `
-      <tr>
-        <td colspan="5" class="empty-state">
-          No products yet. Add your first product above.
-        </td>
-      </tr>`;
-    return;
-  }
-
-  table.innerHTML = data.products.map(product => {
-    let status = "In Stock";
-    let statusClass = "";
-
-    if (product.stock === 0) {
-      status = "Out of Stock";
-      statusClass = "out";
-    } else if (product.stock <= 5) {
-      status = "Low Stock";
-      statusClass = "low";
-    }
-
-    return `
-      <tr>
-        <td><strong>${escapeHTML(product.name)}</strong></td>
-        <td>${money(product.price)}</td>
-        <td>${product.stock}</td>
-        <td><span class="status ${statusClass}">${status}</span></td>
-        <td>
-          <button class="table-action" data-edit="${escapeHTML(product.id)}">EDIT</button>
-          <button class="table-action delete" data-delete="${escapeHTML(product.id)}">DELETE</button>
-        </td>
-      </tr>`;
-  }).join("");
-}
-
-/* ==========================================
-   SALES
-========================================== */
-
-function renderSaleOptions() {
-  const select = document.getElementById("saleProduct");
-
-  select.innerHTML = '<option value="">Choose a product...</option>';
-
-  data.products.forEach(product => {
-    if (product.stock <= 0) return;
-
-    const option = document.createElement("option");
-
-    option.value = product.id;
-    option.textContent =
-      `${product.name} — ${money(product.price)} (${product.stock} available)`;
-
-    select.appendChild(option);
-  });
-
-  updateSaleTotal();
-}
-
-function updateSaleTotal() {
-  const id = document.getElementById("saleProduct").value;
-  const quantity = Number(document.getElementById("saleQuantity").value);
-
-  const product = getProduct(id);
-
-  const total = product && quantity > 0
-    ? product.price * quantity
-    : 0;
-
-  document.getElementById("saleTotal").textContent = money(total);
-}
-
-document.getElementById("saleProduct")
-  .addEventListener("change", updateSaleTotal);
-
-document.getElementById("saleQuantity")
-  .addEventListener("input", updateSaleTotal);
-
-document.getElementById("saleForm")
-  .addEventListener("submit", event => {
-    event.preventDefault();
-
-    const productId = document.getElementById("saleProduct").value;
-    const quantity = Number(document.getElementById("saleQuantity").value);
-    const product = getProduct(productId);
-
-    const message = document.getElementById("saleMessage");
-
-    if (!product) {
-      message.textContent = "Select a valid product.";
-      return;
-    }
-
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      message.textContent = "Enter a valid quantity.";
-      return;
-    }
-
-    if (quantity > product.stock) {
-      message.textContent = `Only ${product.stock} units are available.`;
-      return;
-    }
-
-    const total = product.price * quantity;
-
-    product.stock -= quantity;
-
-    data.sales.unshift({
-      id: createId(),
-      productId: product.id,
-      productName: product.name,
-      quantity,
-      price: product.price,
-      total,
-      date: new Date().toISOString()
-    });
-
-    saveData();
-
-    event.target.reset();
-    document.getElementById("saleQuantity").value = 1;
-    message.textContent = "Transaction completed successfully!";
-
-    renderAll();
-    showToast(`Sale recorded: ${money(total)}`);
-  });
-
-/* ==========================================
-   SALES HISTORY
-========================================== */
-
-function renderHistory() {
-  const table = document.getElementById("historyTable");
-
-  document.getElementById("historyCount").textContent =
-    `${data.sales.length} TRANSACTIONS`;
-
-  if (!data.sales.length) {
-    table.innerHTML = `
-      <tr>
-        <td colspan="4" class="empty-state">
-          No sales recorded yet.
-        </td>
-      </tr>`;
-    return;
-  }
-
-  table.innerHTML = data.sales.map(sale => `
-    <tr>
-      <td><strong>${escapeHTML(sale.productName || "Product")}</strong></td>
-      <td>${Number(sale.quantity) || 0}</td>
-      <td><strong>${money(sale.total)}</strong></td>
-      <td>${escapeHTML(formatDate(sale.date))}</td>
-    </tr>
-  `).join("");
-}
 
 /* ==========================================
    DASHBOARD
@@ -499,637 +197,802 @@ function renderHistory() {
 
 function renderDashboard() {
   const revenue = data.sales.reduce(
-    (sum, sale) => sum + (Number(sale.total) || 0), 0
+    (total, sale) => total + Number(sale.total || 0),
+    0
   );
 
-  document.getElementById("totalRevenue").textContent = money(revenue);
-  document.getElementById("totalOrders").textContent = data.sales.length;
-  document.getElementById("totalProducts").textContent = data.products.length;
-
-  document.getElementById("lowStockCount").textContent =
-    data.products.filter(product => product.stock <= 5).length;
-
-  document.getElementById("currentDate").textContent =
-    new Date().toLocaleDateString([], {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric"
-    });
-
-  renderChart();
-  renderInventorySummary();
-  renderRecentActivity();
-}
-
-function renderChart() {
-  const chart = document.getElementById("revenueChart");
-  const days = [];
-
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date();
-    date.setHours(0,0,0,0);
-    date.setDate(date.getDate() - i);
-
-    const total = data.sales
-      .filter(sale =>
-        new Date(sale.date).toDateString() === date.toDateString()
-      )
-      .reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
-
-    days.push({
-      label: date.toLocaleDateString([], { weekday: "short" }),
-      total
-    });
-  }
-
-  const max = Math.max(...days.map(day => day.total), 1);
-
-  chart.innerHTML = days.map(day => {
-    const height = day.total === 0
-      ? 3
-      : Math.max(5, day.total / max * 100);
-
-    return `
-      <div class="chart-column" title="${money(day.total)}">
-        <div class="chart-bar" style="height:${height}%"></div>
-        <span>${day.label}</span>
-      </div>`;
-  }).join("");
-}
-
-function renderInventorySummary() {
-  const totalUnits = data.products.reduce(
-    (sum, product) => sum + product.stock, 0
-  );
-
-  const low = data.products.filter(
-    product => product.stock > 0 && product.stock <= 5
+  const lowStock = data.products.filter(
+    product => Number(product.stock) <= 5
   ).length;
 
-  const out = data.products.filter(
-    product => product.stock === 0
-  ).length;
+  $("total-revenue").textContent = money(revenue);
+  $("total-orders").textContent = data.sales.length;
+  $("total-products").textContent = data.products.length;
+  $("low-stock").textContent = lowStock;
 
-  document.getElementById("inventorySummary").innerHTML = `
-    <div class="summary-row">
-      <span>Total inventory units</span><strong>${totalUnits}</strong>
-    </div>
-    <div class="summary-row">
-      <span>Products in stock</span>
-      <strong>${data.products.filter(p => p.stock > 0).length}</strong>
-    </div>
-    <div class="summary-row">
-      <span>Low stock alerts</span><strong>${low}</strong>
-    </div>
-    <div class="summary-row">
-      <span>Out of stock</span><strong>${out}</strong>
-    </div>`;
-}
+  const recent = [...data.sales].reverse().slice(0, 5);
 
-function renderRecentActivity() {
-  const container = document.getElementById("recentActivity");
-
-  if (!data.sales.length) {
-    container.innerHTML =
-      '<div class="empty-state">Your latest sales will appear here.</div>';
+  if (!recent.length) {
+    $("recent-sales").innerHTML =
+      '<div class="empty-state">No sales recorded yet.</div>';
     return;
   }
 
-  container.innerHTML = data.sales.slice(0,5).map(sale => `
-    <div class="activity-row">
-      <div>
-        <strong>${escapeHTML(sale.productName || "Product")}</strong>
-        <small>${sale.quantity} unit(s) · ${escapeHTML(formatDate(sale.date))}</small>
-      </div>
-      <strong>${money(sale.total)}</strong>
+  $("recent-sales").innerHTML = recent.map(sale => `
+    <div style="display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--border);font-size:12px">
+      <span>${escapeHTML(sale.product)}</span>
+      <strong style="color:var(--light)">${money(sale.total)}</strong>
     </div>
   `).join("");
 }
 
 /* ==========================================
-   TABLE ACTIONS
+   INVENTORY
 ========================================== */
 
-document.addEventListener("click", event => {
-  const editButton = event.target.closest("[data-edit]");
-  const deleteButton = event.target.closest("[data-delete]");
+$("product-form").addEventListener("submit", event => {
+  event.preventDefault();
 
-  if (editButton) editProduct(editButton.dataset.edit);
-  if (deleteButton) deleteProduct(deleteButton.dataset.delete);
+  const name = $("product-name").value.trim();
+  const price = Number($("product-price").value);
+  const stock = Number($("product-stock").value);
+
+  if (!name || !Number.isFinite(price) || price < 0 ||
+      !Number.isInteger(stock) || stock < 0) {
+    toast("Please enter valid product information.");
+    return;
+  }
+
+  data.products.push({
+    id: Date.now() + Math.random(),
+    name,
+    price,
+    stock
+  });
+
+  saveData();
+
+  event.target.reset();
+
+  renderInventory();
+  renderDashboard();
+
+  toast("Product added successfully.");
+});
+
+function renderInventory() {
+  $("inventory-count").textContent =
+    `${data.products.length} products`;
+
+  if (!data.products.length) {
+    $("inventory-table").innerHTML =
+      '<tr><td colspan="5" class="empty-state">No products yet. Add your first product above.</td></tr>';
+    return;
+  }
+
+  $("inventory-table").innerHTML = data.products.map(product => `
+    <tr>
+      <td>${escapeHTML(product.name)}</td>
+      <td>${money(product.price)}</td>
+      <td>${product.stock}</td>
+      <td>
+        <span class="${product.stock <= 5 ? "status-low" : "status-good"}">
+          ${product.stock <= 5 ? "LOW STOCK" : "IN STOCK"}
+        </span>
+      </td>
+      <td>
+        <button class="delete-button" data-delete="${product.id}">
+          DELETE
+        </button>
+      </td>
+    </tr>
+  `).join("");
+
+  document.querySelectorAll("[data-delete]").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = Number(button.dataset.delete);
+
+      const product = data.products.find(
+        item => item.id === id
+      );
+
+      if (!product) return;
+
+      if (!confirm(`Delete ${product.name}?`)) return;
+
+      data.products = data.products.filter(
+        item => item.id !== id
+      );
+
+      saveData();
+      renderInventory();
+      renderDashboard();
+      toast("Product deleted.");
+    });
+  });
+}
+
+/* ==========================================
+   SALES
+========================================== */
+
+function renderSaleOptions() {
+  $("sale-product").innerHTML =
+    '<option value="">Choose a product</option>' +
+    data.products.map(product => `
+      <option value="${product.id}" ${product.stock <= 0 ? "disabled" : ""}>
+        ${escapeHTML(product.name)} — ${money(product.price)} (${product.stock} available)
+      </option>
+    `).join("");
+
+  updateSaleTotal();
+}
+
+function updateSaleTotal() {
+  const id = Number($("sale-product").value);
+
+  const quantity = Number($("sale-quantity").value);
+
+  const product = data.products.find(
+    item => item.id === id
+  );
+
+  $("sale-total").textContent = product && quantity > 0
+    ? money(product.price * quantity)
+    : money(0);
+}
+
+$("sale-product").addEventListener("change", updateSaleTotal);
+$("sale-quantity").addEventListener("input", updateSaleTotal);
+
+$("sale-form").addEventListener("submit", event => {
+  event.preventDefault();
+
+  const id = Number($("sale-product").value);
+  const quantity = Number($("sale-quantity").value);
+
+  const product = data.products.find(
+    item => item.id === id
+  );
+
+  if (!product || !Number.isInteger(quantity) ||
+      quantity < 1 || quantity > product.stock) {
+    toast("Please check the selected product and quantity.");
+    return;
+  }
+
+  const total = product.price * quantity;
+
+  product.stock -= quantity;
+
+  data.sales.push({
+    id: Date.now() + Math.random(),
+    product: product.name,
+    quantity,
+    total,
+    date: new Date().toLocaleString()
+  });
+
+  saveData();
+
+  $("sale-quantity").value = 1;
+
+  renderSaleOptions();
+  renderDashboard();
+
+  toast("Sale successfully recorded!");
 });
 
 /* ==========================================
-   NEXORA DOCS — DOCUMENT ENGINE
+   SALES HISTORY
 ========================================== */
 
-const editor = document.getElementById("documentEditor");
-const documentTitle = document.getElementById("documentTitle");
-
-function updateWordCount() {
-  const text = editor.innerText.trim();
-
-  const words = text
-    ? text.split(/\s+/).filter(Boolean).length
-    : 0;
-
-  document.getElementById("wordCount").textContent =
-    `${words} words`;
-
-  document.getElementById("characterCount").textContent =
-    `${text.length} characters`;
-}
-
-function getCurrentDocument() {
-  return {
-    id: currentDocumentId || createId(),
-    title: documentTitle.value.trim() || "Untitled Document",
-    content: editor.innerHTML,
-    updatedAt: new Date().toISOString()
-  };
-}
-
-function saveCurrentDocument() {
-  const doc = getCurrentDocument();
-
-  currentDocumentId = doc.id;
-
-  const existing = documents.findIndex(item => item.id === doc.id);
-
-  if (existing >= 0) {
-    documents[existing] = doc;
-  } else {
-    documents.unshift(doc);
+function renderHistory() {
+  if (!data.sales.length) {
+    $("history-table").innerHTML =
+      '<tr><td colspan="4" class="empty-state">No transactions yet.</td></tr>';
+    return;
   }
+
+  $("history-table").innerHTML = [...data.sales]
+    .reverse()
+    .map(sale => `
+      <tr>
+        <td>${escapeHTML(sale.product)}</td>
+        <td>${sale.quantity}</td>
+        <td>${money(sale.total)}</td>
+        <td>${escapeHTML(sale.date)}</td>
+      </tr>
+    `).join("");
+}
+
+$("export-sales").addEventListener("click", () => {
+  const rows = [
+    ["Product", "Quantity", "Total", "Date"],
+    ...data.sales.map(sale => [
+      sale.product,
+      sale.quantity,
+      sale.total,
+      sale.date
+    ])
+  ];
+
+  const csv = rows.map(row =>
+    row.map(value =>
+      `"${String(value).replace(/"/g, '""')}"`
+    ).join(",")
+  ).join("\n");
+
+  downloadFile("nexora-sales.csv", csv, "text/csv");
+
+  toast("Sales CSV exported.");
+});
+
+/* ==========================================
+   NEXORA DOCS
+========================================== */
+
+function renderDocuments() {
+  $("doc-title").value = documents.title || "";
+  $("doc-content").value = documents.content || "";
+
+  updateDocumentInfo();
+}
+
+let documentSaveTimer;
+
+function updateDocument() {
+  documents.title = $("doc-title").value;
+  documents.content = $("doc-content").value;
+
+  clearTimeout(documentSaveTimer);
+
+  $("save-status").textContent = "Saving...";
+
+  documentSaveTimer = setTimeout(() => {
+    saveDocuments();
+    $("save-status").textContent = "All changes saved";
+  }, 350);
+
+  updateDocumentInfo();
+}
+
+$("doc-title").addEventListener("input", updateDocument);
+$("doc-content").addEventListener("input", updateDocument);
+
+function updateDocumentInfo() {
+  const text = $("doc-content").value.trim();
+
+  const words = text ? text.split(/\s+/).length : 0;
+  const characters = text.length;
+
+  $("word-count").textContent = `${words} words`;
+
+  $("doc-info").textContent =
+    `Words: ${words}\nCharacters: ${characters}`;
+}
+
+$("save-doc").addEventListener("click", () => {
+  documents.title = $("doc-title").value;
+  documents.content = $("doc-content").value;
 
   saveDocuments();
-}
 
-function openDocument(id) {
-  const doc = documents.find(item => item.id === id);
-  if (!doc) return;
+  $("save-status").textContent = "All changes saved";
 
-  currentDocumentId = doc.id;
-  documentTitle.value = doc.title;
-  editor.innerHTML = doc.content;
+  toast("Document saved.");
+});
 
-  updateWordCount();
-
-  document.getElementById("saveStatus").textContent = "Document opened";
-
-  showToast("Document opened.");
-}
-
-function newDocument() {
-  currentDocumentId = null;
-  documentTitle.value = "Untitled Document";
-  editor.innerHTML = "";
-
-  updateWordCount();
-
-  document.getElementById("saveStatus").textContent = "New document";
-
-  showToast("New document created.");
-}
-
-function renderDocumentList() {
-  const container = document.getElementById("documentList");
-
-  if (!documents.length) {
-    container.innerHTML =
-      '<p class="muted">No saved documents yet.</p>';
+$("new-doc").addEventListener("click", () => {
+  if (!confirm("Start a new document? Save your current document first if needed.")) {
     return;
   }
 
-  container.innerHTML = documents.map(doc => `
-    <div class="document-item">
-      <div>
-        <strong>${escapeHTML(doc.title)}</strong>
-        <small style="display:block;color:#89849d;margin-top:4px">
-          ${escapeHTML(new Date(doc.updatedAt).toLocaleDateString())}
-        </small>
-      </div>
-      <div>
-        <button data-open-doc="${escapeHTML(doc.id)}">OPEN</button>
-        <button data-delete-doc="${escapeHTML(doc.id)}">DELETE</button>
-      </div>
-    </div>
-  `).join("");
-}
+  documents = {
+    title: "Untitled document",
+    content: ""
+  };
 
-/* Autosave when writing */
+  saveDocuments();
+  renderDocuments();
 
-let autosaveDelay;
+  $("recommendations").textContent =
+    "Start writing to receive suggestions.";
 
-function scheduleDocumentSave() {
-  updateWordCount();
-
-  document.getElementById("saveStatus").textContent = "Saving...";
-
-  clearTimeout(autosaveDelay);
-
-  autosaveDelay = setTimeout(() => {
-    saveCurrentDocument();
-  }, 700);
-}
-
-editor.addEventListener("input", scheduleDocumentSave);
-
-documentTitle.addEventListener("input", scheduleDocumentSave);
-
-document.getElementById("saveDocument")
-  .addEventListener("click", () => {
-    saveCurrentDocument();
-    showToast("Document saved.");
-  });
-
-document.getElementById("newDocument")
-  .addEventListener("click", () => {
-    if (editor.innerText.trim() &&
-        !confirm("Create a new document? Save your current work first if needed.")) {
-      return;
-    }
-
-    newDocument();
-  });
-
-document.getElementById("documentList")
-  .addEventListener("click", event => {
-    const openButton = event.target.closest("[data-open-doc]");
-    const deleteButton = event.target.closest("[data-delete-doc]");
-
-    if (openButton) {
-      if (editor.innerText.trim() &&
-          !confirm("Open another document? Your current document is autosaved.")) {
-        return;
-      }
-
-      saveCurrentDocumentIfNeeded();
-      openDocument(openButton.dataset.openDoc);
-    }
-
-    if (deleteButton) {
-      const id = deleteButton.dataset.deleteDoc;
-
-      if (!confirm("Delete this document permanently?")) return;
-
-      documents = documents.filter(doc => doc.id !== id);
-
-      if (currentDocumentId === id) newDocument();
-
-      saveDocuments();
-      showToast("Document deleted.");
-    }
-  });
-
-function saveCurrentDocumentIfNeeded() {
-  if (editor.innerText.trim() || currentDocumentId) {
-    saveCurrentDocument();
-  }
-}
-
-/* ==========================================
-   DOCUMENT FORMATTING
-========================================== */
-
-document.querySelectorAll("[data-command]").forEach(button => {
-  button.addEventListener("click", () => {
-    editor.focus();
-
-    document.execCommand(
-      button.dataset.command,
-      false,
-      null
-    );
-
-    scheduleDocumentSave();
-  });
+  toast("New document created.");
 });
 
-document.getElementById("clearFormat")
-  .addEventListener("click", () => {
-    editor.focus();
-    document.execCommand("removeFormat", false, null);
-    scheduleDocumentSave();
-  });
+$("download-doc").addEventListener("click", () => {
+  const title = documents.title.trim() || "NEXORA Document";
+
+  const content =
+    title + "\n\n" + documents.content;
+
+  downloadFile(
+    title.replace(/[^a-z0-9]/gi, "_") + ".txt",
+    content,
+    "text/plain"
+  );
+
+  toast("Document exported.");
+});
 
 /* ==========================================
-   DOCUMENT EXPORT
+   BASIC AUTOCORRECTION
 ========================================== */
-
-function downloadText(filename, content) {
-  const blob = new Blob([content], {
-    type: "text/plain;charset=utf-8"
-  });
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-
-  link.click();
-
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-document.getElementById("exportDocument")
-  .addEventListener("click", () => {
-    const title = documentTitle.value.trim() || "Nexora Document";
-
-    downloadText(
-      `${title.replace(/[\\/:*?"<>|]/g, "-")}.txt`,
-      editor.innerText
-    );
-
-    showToast("Document exported.");
-  });
-
-document.getElementById("printDocument")
-  .addEventListener("click", () => {
-    const printWindow = window.open("", "_blank");
-
-    if (!printWindow) {
-      showToast("Allow popups to print documents.");
-      return;
-    }
-
-    const safeTitle = escapeHTML(documentTitle.value);
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>${safeTitle}</title>
-        <style>
-          body {
-            font-family: Arial, sans-serif;
-            max-width: 850px;
-            margin: 50px auto;
-            padding: 20px;
-            color: #222;
-            line-height: 1.7;
-          }
-          h1 { margin-bottom: 30px; }
-        </style>
-      </head>
-      <body>
-        <h1>${safeTitle}</h1>
-        <main>${editor.innerHTML}</main>
-      </body>
-      </html>
-    `);
-
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
-  });
-
-/* ==========================================
-   SMART SPELLING CORRECTIONS
-========================================== */
-
-/*
-  This is a built-in rule-based correction system,
-  not an AI service.
-
-  Browser spellcheck is also enabled in the editor.
-*/
 
 const corrections = {
   "teh": "the",
   "adn": "and",
-  "taht": "that",
   "thier": "their",
   "recieve": "receive",
-  "seperate": "separate",
-  "definately": "definitely",
-  "occured": "occurred",
-  "untill": "until",
-  "wich": "which",
   "becuase": "because",
+  "definately": "definitely",
+  "seperate": "separate",
+  "occured": "occurred",
+  "wich": "which",
+  "freind": "friend",
   "alot": "a lot",
-  "begining": "beginning",
-  "succesful": "successful",
-  "enviroment": "environment",
-  "goverment": "government",
-  "managment": "management",
-  "buisness": "business",
-  "recomend": "recommend",
-  "immediatly": "immediately",
-  "thier": "their"
+  "dont": "don't",
+  "doesnt": "doesn't",
+  "isnt": "isn't",
+  "wont": "won't",
+  "cant": "can't",
+  "shouldnt": "shouldn't",
+  "couldnt": "couldn't"
 };
 
-function findCorrections(text) {
-  const found = [];
+function correctText(text) {
+  let count = 0;
 
-  for (const [wrong, right] of Object.entries(corrections)) {
-    const regex = new RegExp(`\\b${wrong}\\b`, "gi");
+  const result = text.replace(
+    /\b[a-zA-Z']+\b/g,
+    word => {
+      const replacement = corrections[word.toLowerCase()];
 
-    let match;
+      if (!replacement) return word;
 
-    while ((match = regex.exec(text)) !== null) {
-      found.push({
-        wrong: match[0],
-        right,
-        index: match.index
-      });
+      count++;
+
+      if (word[0] === word[0].toUpperCase()) {
+        return replacement[0].toUpperCase() + replacement.slice(1);
+      }
+
+      return replacement;
     }
+  );
+
+  return { result, count };
+}
+
+$("fix-text").addEventListener("click", () => {
+  const result = correctText($("doc-content").value);
+
+  $("doc-content").value = result.result;
+
+  updateDocument();
+  saveDocuments();
+
+  toast(
+    result.count
+      ? `${result.count} common correction(s) applied.`
+      : "No common spelling mistakes found."
+  );
+});
+
+/* ==========================================
+   SPELLING CHECK
+========================================== */
+
+$("check-spelling").addEventListener("click", () => {
+  const content = $("doc-content");
+
+  content.focus();
+
+  if (typeof content.checkValidity === "function") {
+    $("recommendations").textContent =
+      "Use your browser's built-in spelling suggestions. Words flagged by the spellchecker can usually be right-clicked to see corrections.";
   }
 
-  return found;
-}
-
-function applyCorrection(item) {
-  const text = editor.innerText;
-
-  const before = text.slice(0, item.index);
-  const after = text.slice(item.index + item.wrong.length);
-
-  editor.innerText = before + item.right + after;
-
-  scheduleDocumentSave();
-  runWritingReview();
-  showToast("Correction applied.");
-}
+  toast("Browser spelling suggestions are enabled.");
+});
 
 /* ==========================================
    WRITING RECOMMENDATIONS
 ========================================== */
 
-function getRecommendations(text) {
+$("get-recommendations").addEventListener("click", () => {
+  const text = $("doc-content").value.trim();
+
   const suggestions = [];
 
-  if (text.length < 100) {
-    suggestions.push({
-      title: "Add more detail",
-      description: "Consider explaining your main idea with additional supporting information."
-    });
+  if (!text) {
+    $("recommendations").textContent =
+      "Start writing before requesting recommendations.";
+    return;
   }
 
-  if (text && !/[.!?]$/.test(text.trim())) {
-    suggestions.push({
-      title: "Check your ending",
-      description: "Your document may need punctuation at the end."
-    });
-  }
+  const words = text.split(/\s+/).filter(Boolean);
 
-  if (/\b(very very|really really|good good)\b/i.test(text)) {
-    suggestions.push({
-      title: "Reduce repetition",
-      description: "Consider using a more precise word instead of repeating the same expression."
-    });
-  }
-
-  if (/\b(thing|stuff)\b/i.test(text)) {
-    suggestions.push({
-      title: "Improve word choice",
-      description: "Try replacing vague words like 'thing' or 'stuff' with specific descriptions."
-    });
-  }
-
-  const sentences = text.split(/[.!?]+/).filter(s => s.trim());
-
-  const longSentences = sentences.filter(
-    sentence => sentence.trim().split(/\s+/).length > 30
+  const sentences = text.split(/[.!?]+/).filter(
+    sentence => sentence.trim()
   );
 
-  if (longSentences.length) {
-    suggestions.push({
-      title: "Shorten long sentences",
-      description: "Some sentences are longer than 30 words. Splitting them may improve readability."
-    });
+  if (words.length < 30) {
+    suggestions.push(
+      "• Consider adding more information to develop your ideas."
+    );
   }
 
-  if (/\bi\b/.test(text)) {
-    suggestions.push({
-      title: "Check capitalization",
-      description: "Make sure the pronoun 'I' is capitalized."
-    });
+  if (sentences.length > 0) {
+    const average = words.length / sentences.length;
+
+    if (average > 25) {
+      suggestions.push(
+        "• Some sentences may be long. Consider breaking them into shorter sentences."
+      );
+    }
   }
 
-  if (text && !/[.!?]/.test(text)) {
-    suggestions.push({
-      title: "Sentence structure",
-      description: "Add punctuation to help organize your ideas."
-    });
+  if (!/[.!?]$/.test(text)) {
+    suggestions.push(
+      "• Consider adding punctuation at the end of your document."
+    );
   }
 
-  if (!text.trim()) {
-    suggestions.push({
-      title: "Start writing",
-      description: "Enter some text to receive writing recommendations."
-    });
+  if (!/[A-Z]/.test(text)) {
+    suggestions.push(
+      "• Check that your sentences begin with capital letters."
+    );
   }
 
-  if (text.trim() && suggestions.length === 0) {
-    suggestions.push({
-      title: "Looking good!",
-      description: "No basic writing improvements were detected. You can still review your document manually."
-    });
+  if (!/\n/.test(text) && words.length > 80) {
+    suggestions.push(
+      "• Consider separating your writing into paragraphs."
+    );
   }
 
-  return suggestions;
+  if (!suggestions.length) {
+    suggestions.push(
+      "• Your document has a good basic structure. Keep refining your ideas!"
+    );
+  }
+
+  $("recommendations").textContent = suggestions.join("\n");
+
+  toast("Writing recommendations generated.");
+});
+
+/* ==========================================
+   SETTINGS
+========================================== */
+
+function renderSettings() {
+  $("workspace-input").value = settings.workspace || "";
+}
+
+$("save-workspace").addEventListener("click", () => {
+  settings.workspace = $("workspace-input").value.trim() || "My Business";
+
+  saveSettings();
+
+  toast("Workspace settings saved.");
+});
+
+$("export-data").addEventListener("click", () => {
+  downloadFile(
+    "nexora-business-data.json",
+    JSON.stringify({
+      business: data,
+      documents,
+      settings
+    }, null, 2),
+    "application/json"
+  );
+
+  toast("Business data exported.");
+});
+
+/* ==========================================
+   DOWNLOAD HELPER
+========================================== */
+
+function downloadFile(filename, content, type) {
+  const blob = new Blob([content], { type });
+
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
 }
 
 /* ==========================================
-   WRITING REVIEW
+   HTML SAFETY
 ========================================== */
 
-function runWritingReview() {
-  const text = editor.innerText;
-
-  const found = findCorrections(text);
-  const recommendations = getRecommendations(text);
-
-  const correctionList = document.getElementById("correctionList");
-  const recommendationList = document.getElementById("recommendationList");
-
-  document.getElementById("reviewStatus").textContent =
-    `${found.length} possible spelling issue(s) found`;
-
-  if (!found.length) {
-    correctionList.innerHTML =
-      '<div class="suggestion">No matches from the built-in spelling rules.</div>';
-  } else {
-    correctionList.innerHTML = found.slice(0,30).map((item,index) => `
-      <div class="suggestion">
-        <strong>${escapeHTML(item.wrong)} → ${escapeHTML(item.right)}</strong>
-        Possible spelling correction.
-        <button data-fix-index="${index}">APPLY</button>
-      </div>
-    `).join("");
-  }
-
-  recommendationList.innerHTML = recommendations.map(item => `
-    <div class="suggestion">
-      <strong>${escapeHTML(item.title)}</strong>
-      ${escapeHTML(item.description)}
-    </div>
-  `).join("");
-
-  document.getElementById("correctionList").dataset.items =
-    JSON.stringify(found.slice(0,30));
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
 }
 
-document.getElementById("reviewWriting")
-  .addEventListener("click", () => {
-    runWritingReview();
-    showToast("Writing review completed.");
-  });
-
-document.getElementById("correctionList")
-  .addEventListener("click", event => {
-    const button = event.target.closest("[data-fix-index]");
-    if (!button) return;
-
-    const items = JSON.parse(
-      document.getElementById("correctionList").dataset.items || "[]"
-    );
-
-    const item = items[Number(button.dataset.fixIndex)];
-
-    if (item) applyCorrection(item);
-  });
-
 /* ==========================================
-   BUSINESS BACKUP
+   NEXORA 4.0 MUSIC ENGINE
+   ORIGINAL DREAMY FUTURISTIC SYNTH
 ========================================== */
 
-document.getElementById("exportBusiness")
-  .addEventListener("click", () => {
-    const backup = {
-      version: "4.0",
-      exportedAt: new Date().toISOString(),
-      businessData: data,
-      documents
-    };
+let audioContext = null;
+let masterGain = null;
+let musicStarted = false;
+let musicMuted = false;
+let musicVolume = 0.35;
+let musicTimer = null;
 
-    downloadText(
-      "nexora-business-backup.json",
-      JSON.stringify(backup, null, 2)
-    );
+const chords = [
+  [130.81, 164.81, 196.00, 246.94],
+  [110.00, 146.83, 174.61, 220.00],
+  [123.47, 155.56, 185.00, 233.08],
+  [98.00, 130.81, 164.81, 196.00]
+];
 
-    showToast("Business backup exported.");
+let chordIndex = 0;
+
+function initializeMusic() {
+  if (audioContext) return true;
+
+  const AudioClass =
+    window.AudioContext || window.webkitAudioContext;
+
+  if (!AudioClass) {
+    $("music-toggle").textContent = "♪ AUDIO UNAVAILABLE";
+    return false;
+  }
+
+  audioContext = new AudioClass();
+
+  masterGain = audioContext.createGain();
+  masterGain.gain.value = 0;
+
+  masterGain.connect(audioContext.destination);
+
+  return true;
+}
+
+function createDreamyPad(frequency, duration = 7) {
+  const now = audioContext.currentTime;
+
+  const oscillator = audioContext.createOscillator();
+  const second = audioContext.createOscillator();
+
+  const filter = audioContext.createBiquadFilter();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  second.type = "triangle";
+
+  oscillator.frequency.value = frequency;
+  second.frequency.value = frequency * 1.003;
+
+  filter.type = "lowpass";
+  filter.frequency.value = 700;
+
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.075, now + 2);
+  gain.gain.setValueAtTime(0.075, now + duration - 1.5);
+  gain.gain.linearRampToValueAtTime(0, now + duration);
+
+  oscillator.connect(filter);
+  second.connect(filter);
+
+  filter.connect(gain);
+  gain.connect(masterGain);
+
+  oscillator.start(now);
+  second.start(now);
+
+  oscillator.stop(now + duration);
+  second.stop(now + duration);
+}
+
+function createDreamyBell(frequency) {
+  const now = audioContext.currentTime;
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.value = frequency;
+
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.035, now + 0.06);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 3);
+
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+
+  oscillator.start(now);
+  oscillator.stop(now + 3.1);
+}
+
+function createDreamyBass(frequency) {
+  const now = audioContext.currentTime;
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.value = frequency / 2;
+
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.045, now + 0.7);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 4);
+
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+
+  oscillator.start(now);
+  oscillator.stop(now + 4.1);
+}
+
+function playDreamyChord() {
+  if (!audioContext || audioContext.state !== "running" ||
+      !musicStarted) return;
+
+  const chord = chords[chordIndex];
+
+  chord.forEach((frequency, index) => {
+    createDreamyPad(frequency, 7);
+
+    if (index === 0 || index === 2) {
+      createDreamyBell(frequency * 4);
+    }
   });
 
+  createDreamyBass(chord[0]);
+
+  chordIndex = (chordIndex + 1) % chords.length;
+
+  musicTimer = setTimeout(playDreamyChord, 5500);
+}
+
+async function startOpeningMusic() {
+  if (musicStarted) return;
+
+  if (!initializeMusic()) return;
+
+  try {
+    if (audioContext.state === "suspended") {
+      await audioContext.resume();
+    }
+
+    musicStarted = true;
+
+    const now = audioContext.currentTime;
+
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+
+    masterGain.gain.linearRampToValueAtTime(
+      musicMuted ? 0 : musicVolume,
+      now + 4
+    );
+
+    $("music-toggle").textContent =
+      musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
+
+    playDreamyChord();
+
+  } catch (error) {
+    musicStarted = false;
+  }
+}
+
+function stopOpeningMusic() {
+  if (!audioContext || !masterGain) return;
+
+  clearTimeout(musicTimer);
+
+  const now = audioContext.currentTime;
+
+  masterGain.gain.cancelScheduledValues(now);
+
+  masterGain.gain.setTargetAtTime(
+    0,
+    now,
+    0.8
+  );
+
+  musicStarted = false;
+
+  $("music-toggle").textContent = "♪ SOUND OFF";
+}
+
+function updateMusicVolume() {
+  if (!audioContext || !masterGain) return;
+
+  masterGain.gain.setTargetAtTime(
+    musicMuted ? 0 : musicVolume,
+    audioContext.currentTime,
+    0.15
+  );
+}
+
+$("music-volume").addEventListener("input", event => {
+  musicVolume = Number(event.target.value) / 100;
+  updateMusicVolume();
+});
+
+$("music-toggle").addEventListener("click", async () => {
+  musicMuted = !musicMuted;
+
+  if (!musicMuted && !musicStarted) {
+    await startOpeningMusic();
+  }
+
+  updateMusicVolume();
+
+  $("music-toggle").textContent =
+    musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
+});
+
+$("settings-mute").addEventListener("click", async () => {
+  musicMuted = !musicMuted;
+
+  if (!musicMuted && !musicStarted) {
+    await startOpeningMusic();
+  }
+
+  updateMusicVolume();
+
+  $("music-toggle").textContent =
+    musicMuted ? "♪ SOUND OFF" : "♪ SOUND ON";
+
+  toast(musicMuted ? "Music muted." : "Music enabled.");
+});
+
 /* ==========================================
-   RENDER EVERYTHING
+   AUTOPLAY + BROWSER FALLBACK
 ========================================== */
 
-function renderAll() {
+// Attempt to start music as soon as this script loads.
+
+startOpeningMusic();
+
+// If Chrome blocks autoplay, wait for user interaction.
+
+function unlockMusic() {
+  if (!musicStarted && !musicMuted &&
+      $("cinematic") && !$("cinematic").classList.contains("hidden")) {
+    startOpeningMusic();
+  }
+}
+
+document.addEventListener("pointerdown", unlockMusic);
+document.addEventListener("keydown", unlockMusic);
+
+/* ==========================================
+   START APPLICATION
+========================================== */
+
+function renderApp() {
   renderDashboard();
   renderInventory();
-  renderSaleOptions();
   renderHistory();
+  renderDocuments();
+  renderSettings();
 }
 
-/* ==========================================
-   STARTUP
-========================================== */
+renderApp();
 
-updateWordCount();
-
-console.log("NEXORA 4.0 INITIALIZED");
-console.log("BUSINESS SYSTEM READY");
-console.log("NEXORA DOCS READY");
